@@ -10,7 +10,6 @@ const {
 } = require("discord.js");
 
 const { QuickDB } = require("quick.db");
-
 const db = new QuickDB();
 
 const client = new Client({
@@ -22,7 +21,7 @@ const client = new Client({
 });
 
 // =========================
-// DANH SÁCH CÁ
+// CÁ
 // =========================
 
 const fishes = [
@@ -31,31 +30,70 @@ const fishes = [
         name: "🐟 Cá Chép",
         rarity: "Common",
         price: 50,
-        chance: 40
+        chance: 45
     },
 
     {
         name: "🐠 Cá Hồi",
         rarity: "Rare",
-        price: 200,
+        price: 250,
         chance: 25
     },
 
     {
-        name: "🦈 Cá Mập",
+        name: "🦑 Mực Khổng Lồ",
         rarity: "Epic",
         price: 1000,
         chance: 10
     },
 
     {
-        name: "🐉 Rồng Biển",
+        name: "🦈 Cá Mập",
         rarity: "Legendary",
-        price: 5000,
-        chance: 2
+        price: 4000,
+        chance: 3
+    },
+
+    {
+        name: "🐉 Rồng Biển",
+        rarity: "Mythic",
+        price: 10000,
+        chance: 1
     }
 
 ];
+
+// =========================
+// CẦN CÂU
+// =========================
+
+const rods = {
+
+    basic: {
+        name: "🎣 Basic Rod",
+        price: 0,
+        multiplier: 1
+    },
+
+    iron: {
+        name: "⚙️ Iron Rod",
+        price: 5000,
+        multiplier: 1.3
+    },
+
+    golden: {
+        name: "✨ Golden Rod",
+        price: 20000,
+        multiplier: 1.8
+    },
+
+    dragon: {
+        name: "🐉 Dragon Rod",
+        price: 50000,
+        multiplier: 2.5
+    }
+
+};
 
 // =========================
 // RANDOM CÁ
@@ -103,7 +141,7 @@ client.on("messageCreate", async (message) => {
     const cmd = args.shift().toLowerCase();
 
     // =========================
-    // PANEL
+    // MENU
     // =========================
 
     if (cmd === "!fish") {
@@ -134,14 +172,16 @@ client.on("messageCreate", async (message) => {
         );
 
         const embed = new EmbedBuilder()
-        .setTitle("🎣 Fishing Minigame")
+        .setTitle("🎣 Fishing System")
         .setDescription(
-`Bấm nút bên dưới để chơi
+`✨ Hệ thống câu cá đầy đủ
 
+🎣 Câu cá
 💰 Economy
 🏆 Leaderboard
 🎁 Gacha
-✨ Booster`
+🚀 Booster
+⭐ Level System`
         )
         .setColor("Blue");
 
@@ -152,7 +192,122 @@ client.on("messageCreate", async (message) => {
     }
 
     // =========================
-    // LEADERBOARD
+    // PROFILE
+    // =========================
+
+    if (cmd === "!profile") {
+
+        const money = await db.get(`money_${userId}`) || 0;
+        const fish = await db.get(`fish_${userId}`) || 0;
+        const level = await db.get(`level_${userId}`) || 1;
+        const xp = await db.get(`xp_${userId}`) || 0;
+        const rod = await db.get(`rod_${userId}`) || "basic";
+        const total = await db.get(`earned_${userId}`) || 0;
+
+        const embed = new EmbedBuilder()
+        .setTitle(`👤 ${message.author.username}`)
+        .setDescription(
+`💰 Tiền: ${money} ZCoin
+🎣 Cá đã câu: ${fish}
+⭐ Level: ${level}
+✨ XP: ${xp}/${level * 100}
+🎣 Cần câu: ${rods[rod].name}
+💸 Tổng tiền kiếm được: ${total}`
+        )
+        .setColor("Blue");
+
+        return message.reply({ embeds: [embed] });
+    }
+
+    // =========================
+    // INVENTORY
+    // =========================
+
+    if (cmd === "!inventory") {
+
+        const inv = await db.get(`inv_${userId}`) || [];
+
+        if (!inv.length) {
+            return message.reply("❌ Kho đồ trống.");
+        }
+
+        let text = "";
+
+        for (const item of inv) {
+            text += `${item.name} x${item.amount} (${item.rarity})\n`;
+        }
+
+        const embed = new EmbedBuilder()
+        .setTitle("🎒 Kho Cá")
+        .setDescription(text)
+        .setColor("Green");
+
+        return message.reply({ embeds: [embed] });
+    }
+
+    // =========================
+    // SELL ALL
+    // =========================
+
+    if (cmd === "!sellall") {
+
+        const inv = await db.get(`inv_${userId}`) || [];
+
+        if (!inv.length) {
+            return message.reply("❌ Bạn không có cá.");
+        }
+
+        let total = 0;
+
+        for (const item of inv) {
+
+            const fishData = fishes.find(f => f.name === item.name);
+
+            total += fishData.price * item.amount;
+        }
+
+        await db.add(`money_${userId}`, total);
+        await db.add(`earned_${userId}`, total);
+
+        await db.set(`inv_${userId}`, []);
+
+        return message.reply(
+            `💰 Đã bán toàn bộ cá và nhận ${total} ZCoin`
+        );
+    }
+
+    // =========================
+    // TOP MONEY
+    // =========================
+
+    if (cmd === "!topmoney") {
+
+        const all = await db.all();
+
+        const users = all
+        .filter(x => x.id.startsWith("money_"))
+        .sort((a, b) => b.value - a.value)
+        .slice(0, 10);
+
+        let text = "";
+
+        for (let i = 0; i < users.length; i++) {
+
+            const id = users[i].id.replace("money_", "");
+
+            text += `${i + 1}. <@${id}> - ${users[i].value} ZCoin\n`;
+        }
+
+        const embed = new EmbedBuilder()
+        .setTitle("💰 Top Money")
+        .setDescription(text || "Không có dữ liệu")
+        .setColor("Gold");
+
+        return message.reply({ embeds: [embed] });
+    }
+
+    // =========================
+    // TOP FISH
     // =========================
 
     if (cmd === "!topfish") {
@@ -160,7 +315,7 @@ client.on("messageCreate", async (message) => {
         const all = await db.all();
 
         const users = all
-        .filter(d => d.id.startsWith("fish_"))
+        .filter(x => x.id.startsWith("fish_"))
         .sort((a, b) => b.value - a.value)
         .slice(0, 10);
 
@@ -174,40 +329,75 @@ client.on("messageCreate", async (message) => {
         }
 
         const embed = new EmbedBuilder()
-        .setTitle("🏆 Fishing Leaderboard")
+        .setTitle("🏆 Top Fishing")
         .setDescription(text || "Không có dữ liệu")
-        .setColor("Gold");
+        .setColor("Purple");
 
-        return message.reply({
-            embeds: [embed]
-        });
+        return message.reply({ embeds: [embed] });
     }
 
     // =========================
-    // QUEST
+    // DAILY QUEST
     // =========================
 
-    if (cmd === "!quest") {
+    if (cmd === "!daily") {
 
-        const progress =
-            await db.get(`quest_${userId}`) || 0;
+        const progress = await db.get(`daily_${userId}`) || 0;
 
-        const required = 10;
+        if (progress >= 20) {
 
-        if (progress >= required) {
-
-            await db.add(`money_${userId}`, 3000);
-
-            await db.set(`quest_${userId}`, 0);
+            await db.add(`money_${userId}`, 5000);
+            await db.set(`daily_${userId}`, 0);
 
             return message.reply(
-                "🎁 Bạn đã nhận 3000 ZCoin"
+                "🎁 Bạn đã nhận 5000 ZCoin từ nhiệm vụ hằng ngày"
             );
         }
 
         return message.reply(
-            `📜 Nhiệm vụ:\n🎣 Câu ${required} cá\nTiến độ: ${progress}/${required}`
+            `📜 Nhiệm vụ ngày:\n🎣 Câu 20 cá\nTiến độ: ${progress}/20`
         );
+    }
+
+    // =========================
+    // RARITY LIST
+    // =========================
+
+    if (cmd === "!rarity") {
+
+        const embed = new EmbedBuilder()
+        .setTitle("⭐ Độ Hiếm Cá")
+        .setDescription(
+`Common
+Rare
+Epic
+Legendary
+Mythic`
+        )
+        .setColor("Orange");
+
+        return message.reply({ embeds: [embed] });
+    }
+
+    // =========================
+    // FISH LIST
+    // =========================
+
+    if (cmd === "!fishlist") {
+
+        let text = "";
+
+        for (const fish of fishes) {
+
+            text += `${fish.name} - ${fish.rarity} - ${fish.price} ZCoin\n`;
+        }
+
+        const embed = new EmbedBuilder()
+        .setTitle("🐟 Danh Sách Cá")
+        .setDescription(text)
+        .setColor("Aqua");
+
+        return message.reply({ embeds: [embed] });
     }
 
 });
@@ -228,21 +418,26 @@ client.on("interactionCreate", async (interaction) => {
 
     if (interaction.customId === "fish_btn") {
 
-        const boost =
-            await db.get(`boost_${userId}`) || 1;
+        const boost = await db.get(`boost_${userId}`) || 1;
 
-        const fish = randomFish(boost);
+        const rod = await db.get(`rod_${userId}`) || "basic";
 
-        await db.add(`fish_${userId}`, 1);
-        await db.add(`money_${userId}`, fish.price);
+        const rodBoost = rods[rod].multiplier;
+
+        const fish = randomFish(boost * rodBoost);
+
+        let amount = 1;
+
+        if (boost >= 2) {
+            amount += 1;
+        }
+
+        await db.add(`fish_${userId}`, amount);
         await db.add(`xp_${userId}`, 20);
-        await db.add(`quest_${userId}`, 1);
+        await db.add(`daily_${userId}`, amount);
 
-        let xp =
-            await db.get(`xp_${userId}`) || 0;
-
-        let level =
-            await db.get(`level_${userId}`) || 1;
+        let xp = await db.get(`xp_${userId}`) || 0;
+        let level = await db.get(`level_${userId}`) || 1;
 
         // LEVEL UP
         if (xp >= level * 100) {
@@ -252,79 +447,66 @@ client.on("interactionCreate", async (interaction) => {
             await db.set(`level_${userId}`, level);
             await db.set(`xp_${userId}`, 0);
 
-            await db.add(`money_${userId}`, 1000);
+            const reward = level * 1000;
+
+            await db.add(`money_${userId}`, reward);
+
+            interaction.channel.send(
+                `🎉 ${interaction.user} đã lên level ${level} và nhận ${reward} ZCoin`
+            );
         }
 
         // INVENTORY
-        const inv =
-            await db.get(`inv_${userId}`) || [];
+
+        const inv = await db.get(`inv_${userId}`) || [];
 
         const existing = inv.find(
-            f => f.name === fish.name
+            x => x.name === fish.name
         );
 
         if (existing) {
-
-            existing.amount += 1;
-
+            existing.amount += amount;
         } else {
-
             inv.push({
                 name: fish.name,
                 rarity: fish.rarity,
-                amount: 1
+                amount: amount
             });
         }
 
         await db.set(`inv_${userId}`, inv);
 
         const embed = new EmbedBuilder()
-        .setTitle("🎣 Bạn đã câu được cá!")
+        .setTitle("🎣 Bạn đã câu được cá")
         .setDescription(
-`🐟 Cá: ${fish.name}
-⭐ Độ hiếm: ${fish.rarity}
-💰 +${fish.price} ZCoin`
+`🐟 ${fish.name}
+⭐ ${fish.rarity}
+📦 Số lượng: x${amount}
+💰 Giá bán: ${fish.price} ZCoin`
         )
         .setColor("Green");
 
-        return interaction.reply({
-            embeds: [embed]
-        });
+        return interaction.reply({ embeds: [embed] });
     }
 
     // =========================
-    // PROFILE
+    // PROFILE BUTTON
     // =========================
 
     if (interaction.customId === "profile_btn") {
 
-        const money =
-            await db.get(`money_${userId}`) || 0;
-
-        const fish =
-            await db.get(`fish_${userId}`) || 0;
-
-        const level =
-            await db.get(`level_${userId}`) || 1;
-
-        const xp =
-            await db.get(`xp_${userId}`) || 0;
-
-        const boost =
-            await db.get(`boost_${userId}`) || 1;
+        const money = await db.get(`money_${userId}`) || 0;
+        const fish = await db.get(`fish_${userId}`) || 0;
+        const level = await db.get(`level_${userId}`) || 1;
+        const xp = await db.get(`xp_${userId}`) || 0;
 
         const embed = new EmbedBuilder()
         .setTitle(`👤 ${interaction.user.username}`)
         .setDescription(
-`💰 ZCoin: ${money}
-
+`💰 Tiền: ${money}
 🎣 Cá đã câu: ${fish}
-
 ⭐ Level: ${level}
-
-✨ XP: ${xp}/${level * 100}
-
-🚀 Booster: x${boost}`
+✨ XP: ${xp}/${level * 100}`
         )
         .setColor("Blue");
 
@@ -340,28 +522,88 @@ client.on("interactionCreate", async (interaction) => {
 
     if (interaction.customId === "shop_btn") {
 
+        const embed = new EmbedBuilder()
+        .setTitle("🛒 Fishing Shop")
+        .setDescription(
+`⚙️ Iron Rod = 5000
+✨ Golden Rod = 20000
+🐉 Dragon Rod = 50000
+
+🚀 Booster = 3000`
+        )
+        .setColor("Yellow");
+
         const row = new ActionRowBuilder()
         .addComponents(
 
             new ButtonBuilder()
+            .setCustomId("buy_iron")
+            .setLabel("Iron Rod")
+            .setStyle(ButtonStyle.Secondary),
+
+            new ButtonBuilder()
+            .setCustomId("buy_gold")
+            .setLabel("Golden Rod")
+            .setStyle(ButtonStyle.Success),
+
+            new ButtonBuilder()
             .setCustomId("buy_boost")
-            .setLabel("✨ Mua Booster")
-            .setStyle(ButtonStyle.Success)
+            .setLabel("Booster")
+            .setStyle(ButtonStyle.Primary)
 
         );
-
-        const embed = new EmbedBuilder()
-        .setTitle("🛒 Fishing Shop")
-        .setDescription(
-`✨ Luck Booster = 5000 ZCoin
-
-Tăng tỉ lệ cá hiếm`
-        )
-        .setColor("Yellow");
 
         return interaction.reply({
             embeds: [embed],
             components: [row],
+            ephemeral: true
+        });
+    }
+
+    // =========================
+    // BUY IRON
+    // =========================
+
+    if (interaction.customId === "buy_iron") {
+
+        const money = await db.get(`money_${userId}`) || 0;
+
+        if (money < 5000) {
+            return interaction.reply({
+                content: "❌ Không đủ tiền.",
+                ephemeral: true
+            });
+        }
+
+        await db.sub(`money_${userId}`, 5000);
+        await db.set(`rod_${userId}`, "iron");
+
+        return interaction.reply({
+            content: "⚙️ Đã mua Iron Rod",
+            ephemeral: true
+        });
+    }
+
+    // =========================
+    // BUY GOLD
+    // =========================
+
+    if (interaction.customId === "buy_gold") {
+
+        const money = await db.get(`money_${userId}`) || 0;
+
+        if (money < 20000) {
+            return interaction.reply({
+                content: "❌ Không đủ tiền.",
+                ephemeral: true
+            });
+        }
+
+        await db.sub(`money_${userId}`, 20000);
+        await db.set(`rod_${userId}`, "golden");
+
+        return interaction.reply({
+            content: "✨ Đã mua Golden Rod",
             ephemeral: true
         });
     }
@@ -372,29 +614,23 @@ Tăng tỉ lệ cá hiếm`
 
     if (interaction.customId === "buy_boost") {
 
-        const money =
-            await db.get(`money_${userId}`) || 0;
+        const money = await db.get(`money_${userId}`) || 0;
 
-        if (money < 5000) {
-
+        if (money < 3000) {
             return interaction.reply({
                 content: "❌ Không đủ tiền.",
                 ephemeral: true
             });
         }
 
-        await db.sub(`money_${userId}`, 5000);
+        await db.sub(`money_${userId}`, 3000);
 
-        const boost =
-            await db.get(`boost_${userId}`) || 1;
+        const boost = await db.get(`boost_${userId}`) || 1;
 
-        await db.set(
-            `boost_${userId}`,
-            boost + 0.5
-        );
+        await db.set(`boost_${userId}`, boost + 0.5);
 
         return interaction.reply({
-            content: "✨ Đã mua Luck Booster",
+            content: "🚀 Đã mua Booster",
             ephemeral: true
         });
     }
@@ -405,61 +641,58 @@ Tăng tỉ lệ cá hiếm`
 
     if (interaction.customId === "gacha_btn") {
 
-        const money =
-            await db.get(`money_${userId}`) || 0;
+        const money = await db.get(`money_${userId}`) || 0;
 
-        if (money < 2000) {
-
+        if (money < 5000) {
             return interaction.reply({
-                content: "❌ Cần 2000 ZCoin để quay.",
+                content: "❌ Cần 5000 ZCoin.",
                 ephemeral: true
             });
         }
 
-        await db.sub(`money_${userId}`, 2000);
+        await db.sub(`money_${userId}`, 5000);
 
         const rewards = [
-
-            "💰 1000 ZCoin",
-            "💰 5000 ZCoin",
-            "✨ Booster x0.5",
-            "🦈 Cá Mập",
-            "🐉 Rồng Biển"
-
+            "⚙️ Iron Rod",
+            "✨ Golden Rod",
+            "🚀 Booster",
+            "💰 10000 ZCoin",
+            "🐉 Dragon Rod"
         ];
 
-        const reward =
-            rewards[Math.floor(Math.random() * rewards.length)];
+        const reward = rewards[
+            Math.floor(Math.random() * rewards.length)
+        ];
 
-        if (reward === "💰 1000 ZCoin") {
-            await db.add(`money_${userId}`, 1000);
+        if (reward === "⚙️ Iron Rod") {
+            await db.set(`rod_${userId}`, "iron");
         }
 
-        if (reward === "💰 5000 ZCoin") {
-            await db.add(`money_${userId}`, 5000);
+        if (reward === "✨ Golden Rod") {
+            await db.set(`rod_${userId}`, "golden");
         }
 
-        if (reward === "✨ Booster x0.5") {
+        if (reward === "🐉 Dragon Rod") {
+            await db.set(`rod_${userId}`, "dragon");
+        }
 
-            const boost =
-                await db.get(`boost_${userId}`) || 1;
+        if (reward === "🚀 Booster") {
 
-            await db.set(
-                `boost_${userId}`,
-                boost + 0.5
-            );
+            const boost = await db.get(`boost_${userId}`) || 1;
+
+            await db.set(`boost_${userId}`, boost + 1);
+        }
+
+        if (reward === "💰 10000 ZCoin") {
+            await db.add(`money_${userId}`, 10000);
         }
 
         const embed = new EmbedBuilder()
-        .setTitle("🎁 Gacha Box")
-        .setDescription(
-            `Bạn nhận được:\n${reward}`
-        )
+        .setTitle("🎁 Gacha")
+        .setDescription(`Bạn nhận được:\n${reward}`)
         .setColor("Purple");
 
-        return interaction.reply({
-            embeds: [embed]
-        });
+        return interaction.reply({ embeds: [embed] });
     }
 
 });
